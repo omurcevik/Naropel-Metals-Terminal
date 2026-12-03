@@ -70,17 +70,17 @@ export function CableCosts() {
           <>
             <div className="table-wrap">
               <table className="tbl compact">
-                <thead><tr><th>Kod</th><th>Dizayn</th><th>Ürün</th><th>Kesit</th><th>Sınıf</th><th className="num">Çap mm</th><th className="num">kg/km</th><th className="num">Cu kg/km</th>
-                  <th className="num">RR $/m</th><th className="num">AR $/m</th><th className="num">AA $/m</th><th className="num">Teklif maliyeti</th><th className="num">Marj</th><th className="num">Liste fiyatı</th></tr></thead>
+                <thead><tr><th>Kod</th><th>Dizayn</th><th>Ürün</th><th>Kesit</th><th className="num">Çap mm</th><th className="num">kg/km</th><th className="num">Cu kg/km</th>
+                  <th className="num">RR $/m</th><th className="num">AR $/m</th><th className="num">AA $/m</th><th className="num">Teklif maliyeti</th><th className="num">Marj</th><th className="num">Liste ({cur}/m)</th></tr></thead>
                 <tbody>
                   {list.data.items.map((p: any) => (
                     <tr key={p.key}>
                       <td style={{ fontWeight: 600 }}>{p.code}</td><td><Badge>{p.design}</Badge></td><td>{p.product}</td>
-                      <td>{p.cores && p.cores !== 1 ? `${p.cores}x` : ""}{p.section}</td><td className="small muted nowrap">{p.conductor_class}</td>
+                      <td className="nowrap" title={p.conductor_class}>{p.cores && p.cores !== 1 ? `${p.cores}x` : ""}{p.section}</td>
                       <td className="num">{num(p.outer_diameter, 2)}</td><td className="num">{num(p.weight_kg_km, 1)}</td><td className="num">{num(p.conductor_kg_km, 1)}</td>
                       <td className="num">{num(p.costs.RR, 4)}</td><td className="num">{num(p.costs.RR2, 4)}</td><td className="num">{num(p.costs.AA, 4)}</td>
                       <td className="num" style={{ fontWeight: 600 }}>{num(p.unit_cost, 4)}</td><td className="num">{pct(p.margin, 1)}</td>
-                      <td className="num" style={{ fontWeight: 600, color: "var(--primary)" }}>{num(p.price, 4)} {cur}</td>
+                      <td className="num" style={{ fontWeight: 600, color: "var(--primary)" }}>{num(p.price, 4)}</td>
                     </tr>
                   ))}
                 </tbody>
