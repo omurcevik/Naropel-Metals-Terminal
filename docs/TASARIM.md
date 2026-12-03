@@ -51,6 +51,33 @@ OR, ROUNDDOWN, LEFT, INDEX, MAX, SUMPRODUCT, MID, SQRT, ABS, HLOOKUP, LEN.
 - Ürün maliyet satırları **şablon formüllerle** hesaplanır; şablonlar ekrandan düzenlenebilir.
 - Doğrulama: Excel'in kaydettiği değerlerle hücre hücre karşılaştırma raporu.
 
+## Durum (ilk teslimat)
+
+| Modül | Durum |
+|---|---|
+| Giriş, roller, kullanıcılar, işlem kayıtları | Hazır |
+| Ayarlar: listeler, form alanları, numaralandırma, banka, kur/LME, teklif varsayılanları | Hazır |
+| Cariler, ürünler / hammaddeler, reçeteler | Hazır |
+| Ticaret teklifleri (Bakır / Granül / Al-Sat), PDF, kopyala, siparişe çevir | Hazır |
+| Kablo: hesap kitabı içe aktarma, hücre düzenleme + değişiklik geçmişi, ürün maliyetleri | Hazır, Excel ile birebir doğrulandı |
+| Kablo teklifi (ürün seçici, senaryo, vade, ambalaj/nakliye %) | Hazır |
+| Eskalasyon: etki analizi, fiyat listesi yayınlama, açık tekliflerin yeniden fiyatlanması, Excel bülten | Hazır |
+| Satış / satın alma siparişi → sevk / mal kabul → fatura → tahsilat / ödeme | Hazır (temel akış) |
+| Stok seviyeleri ve hareketleri, kasa/banka, cari bakiye ve ekstre | Hazır (temel akış) |
+| PDF tasarımcısı (sürükle-bırak, yer tutucular, çoklu şablon) | Hazır |
+| Uygulama içi asistan | İkinci aşama |
+
+### Kablo teklif maliyeti formülü
+
+```
+teklif maliyeti = senaryo maliyeti (RR / AR / AA)
+                × (1 + ambalaj %) × (1 + nakliye %)
+                × (1 + ödeme koşulu katsayısı)          ← Payment_Rules
+                × (1 + işçilik + enerji + stok finansmanı + 0,02)
+stok finansmanı = (1 + işçilik + enerji) × STOK_FİNANS_GÜN × USD alış aylık oranı / 30
+liste fiyatı    = teklif maliyeti / (1 − marj)
+```
+
 ## Gizlilik
 
 `data/` klasörü (Firebase verisi, Excel dosyaları, müşteri fihristi) depoya girmez.
