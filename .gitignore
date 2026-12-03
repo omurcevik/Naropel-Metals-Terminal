@@ -1,0 +1,13 @@
+# Python
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+# Node
+node_modules/
+frontend/dist/
+# Yerel veri (musteri bilgileri icerir, depoya girmez)
+data/
+*.db
+*.sqlite3
+.env
