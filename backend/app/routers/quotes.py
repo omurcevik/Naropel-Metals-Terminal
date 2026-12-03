@@ -93,6 +93,8 @@ def calc_line(module: str, ln: dict) -> dict:
         price = float(manual)
     elif mtype == "percent":
         price = cost * (1 + m / 100)
+    elif mtype == "onSales":  # satis uzerinden kar (Excel: maliyet / (1 - marj))
+        price = cost / (1 - m / 100) if m < 100 else cost
     elif mtype == "amountPerKg":
         price = cost + m * 1000
     else:  # amountPerTon / amountPerUnit

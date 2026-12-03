@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
 from .resources import forms_router, router as resources_router
-from .routers import core, operations, pdfs, quotes
+from .routers import cable, core, operations, pdfs, quotes
 from .seed import init_db
 
 FRONTEND_DIST = os.environ.get("NAROPEL_FRONTEND",
@@ -23,14 +23,8 @@ async def lifespan(app: FastAPI):
 
 
 app = FastAPI(title="Naropel ERP", version="0.1.0", lifespan=lifespan)
-for r in (core.router, resources_router, forms_router, quotes.router, operations.router, pdfs.router):
+for r in (core.router, resources_router, forms_router, quotes.router, operations.router, pdfs.router, cable.router):
     app.include_router(r)
-
-try:
-    from .routers import cable  # noqa: E402  kablo modulu (hesap motoru)
-    app.include_router(cable.router)
-except ImportError:  # pragma: no cover
-    pass
 
 
 @app.get("/api/health")

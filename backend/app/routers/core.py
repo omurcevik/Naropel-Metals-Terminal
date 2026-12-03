@@ -215,7 +215,7 @@ def reorder_lookup(list_key: str, data: dict, db: Session = Depends(get_db), use
 
 
 # ---- Ayarlar ---------------------------------------------------------------------------------------
-PUBLIC_SETTINGS = ("company", "sequences", "rates", "lme", "quote_defaults", "bank_accounts")
+PUBLIC_SETTINGS = ("company", "sequences", "rates", "lme", "quote_defaults", "bank_accounts", "shipment_templates")
 
 
 def get_setting(db: Session, key: str, default=None) -> dict:
