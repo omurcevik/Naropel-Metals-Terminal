@@ -10,10 +10,12 @@ import Recipes from "./pages/Recipes";
 import Quotes from "./pages/Quotes";
 import QuoteEditor from "./pages/QuoteEditor";
 import { CableCosts, Escalation, PriceLists, Sheets } from "./pages/Cable";
-import { Finance, OrderEditor, Orders, Stock } from "./pages/Operations";
+import { OrderEditor, Orders, Stock } from "./pages/Operations";
+import { AccountDetail, Banks } from "./pages/Banks";
 import Settings from "./pages/Settings";
 import PdfDesigner from "./pages/PdfDesigner";
 import Users from "./pages/Users";
+import { ContactAccounts, InvoiceEditor, Invoices, Statement } from "./pages/Invoices";
 
 function Gate() {
   const { me, ready } = useSession();
@@ -38,8 +40,15 @@ function Gate() {
         <Route path="satinalma" element={<Orders kind="purchase" />} />
         <Route path="siparis/yeni" element={<OrderEditor />} />
         <Route path="siparis/:id" element={<OrderEditor />} />
+        <Route path="faturalar/satis" element={<Invoices key="s" kind="sales" />} />
+        <Route path="faturalar/alis" element={<Invoices key="p" kind="purchase" />} />
+        <Route path="fatura/yeni" element={<InvoiceEditor />} />
+        <Route path="fatura/:id" element={<InvoiceEditor />} />
+        <Route path="cari-hesaplar" element={<ContactAccounts />} />
+        <Route path="cari-hesaplar/:id" element={<Statement />} />
         <Route path="stok" element={<Stock />} />
-        <Route path="finans" element={<Finance />} />
+        <Route path="finans" element={<Banks />} />
+        <Route path="finans/hesap/:id" element={<AccountDetail />} />
         <Route path="ayarlar" element={<Settings />} />
         <Route path="pdf-tasarim" element={<PdfDesigner />} />
         <Route path="kullanicilar" element={<Users />} />

@@ -23,7 +23,7 @@ def F(key, label, type="text", **kw):
     return d
 
 
-CURRENCIES = ["EUR", "USD", "TRY", "GBP"]
+CURRENCIES = ["EUR", "USD", "TRY", "GBP", "BGN"]
 
 RESOURCES = {
     "contacts": {
@@ -117,16 +117,24 @@ RESOURCES = {
         ],
     },
     "accounts": {
-        "title": "Kasa / Banka Hesapları", "model": Account, "module": "finance", "search": ["name", "bank_name", "iban"], "order": "name",
+        "title": "Kasa / Banka Hesapları", "model": Account, "module": "finance",
+        "search": ["name", "bank_name", "iban", "account_no"], "order": "name",
         "fields": [
-            F("name", "Hesap Adı", required=True, list=True),
-            F("kind", "Tür", "select", options=[["bank", "Banka"], ["cash", "Kasa"]], default="bank", list=True),
-            F("currency", "Para Birimi", "select", options=CURRENCIES, default="EUR", list=True),
-            F("bank_name", "Banka"),
-            F("iban", "IBAN", list=True, width=2),
-            F("swift", "SWIFT"),
-            F("opening_balance", "Açılış Bakiyesi", "number"),
-            F("active", "Aktif", "bool", default=True),
+            F("name", "Hesap Adı", required=True, list=True, hint="Ör. Ziraat EUR, Kasa TL", section="Hesap"),
+            F("kind", "Tür", "select", options=[["bank", "Banka"], ["cash", "Kasa"]], default="bank", list=True, section="Hesap"),
+            F("currency", "Para Birimi", "select", options=CURRENCIES, default="EUR", list=True, section="Hesap"),
+            F("bank_name", "Banka", list=True, section="Banka bilgileri"),
+            F("branch", "Şube", section="Banka bilgileri"),
+            F("account_no", "Hesap No", section="Banka bilgileri"),
+            F("iban", "IBAN", list=True, width=2, section="Banka bilgileri"),
+            F("swift", "SWIFT / BIC", section="Banka bilgileri"),
+            F("show_on_documents", "PDF belgelerde göster", "bool", default=False, section="Banka bilgileri",
+              hint="Teklif/sipariş PDF'inde aynı para birimindeki bu hesap {bank.*} alanlarıyla basılır"),
+            F("opening_balance", "Açılış Bakiyesi", "number", section="Açılış",
+              hint="Sisteme ilk hareketi girmeden önceki bakiye"),
+            F("opening_date", "Açılış Tarihi", "date", section="Açılış"),
+            F("notes", "Notlar", "textarea", width=2, section="Açılış"),
+            F("active", "Aktif", "bool", default=True, section="Açılış"),
         ],
     },
 }
@@ -193,6 +201,9 @@ def apply(obj, data: dict, sch: dict):
             v = None if v in ("", None) else float(str(v).replace(",", "."))
         if f.get("type") == "bool":
             v = bool(v)
+        if f.get("type") == "date":
+            import datetime as _dt
+            v = _dt.date.fromisoformat(str(v)[:10]) if v not in ("", None) else None
         if f.get("type") == "ref" and v in ("", 0):
             v = None
         if f.get("builtin", True) and k in cols:
@@ -290,6 +301,20 @@ def update_item(key: str, item_id: int, data: dict, db: Session = Depends(get_db
     return to_dict(obj)
 
 
+def _guard_delete(db: Session, obj):
+    """Hareketi olan kayit silinirse muhasebe kayitlari da silinirdi; bunun yerine pasif yapilmasi istenir."""
+    from .models import Invoice, InvoiceLine, LedgerEntry, StockMovement, Transaction
+    checks = {
+        Account: [(Transaction.account_id, "kasa/banka hareketi")],
+        Contact: [(LedgerEntry.contact_id, "cari hareketi"), (Invoice.contact_id, "fatura")],
+        Product: [(StockMovement.product_id, "stok hareketi"), (InvoiceLine.product_id, "fatura satırı")],
+        Warehouse: [(StockMovement.warehouse_id, "stok hareketi")],
+    }
+    for col, what in checks.get(type(obj), []):
+        if db.scalar(select(col).where(col == obj.id).limit(1)) is not None:
+            raise HTTPException(422, f"Bu kaydın {what} var, silinemez. Kullanmayacaksanız düzenleyip pasif yapın.")
+
+
 @router.delete("/{key}/{item_id}")
 def delete_item(key: str, item_id: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
     res = _check(user, key, write=True)
@@ -297,6 +322,7 @@ def delete_item(key: str, item_id: int, db: Session = Depends(get_db), user: Use
     if not obj:
         raise HTTPException(404, "Kayıt bulunamadı")
     label = str(getattr(obj, "name", None) or getattr(obj, "company", ""))
+    _guard_delete(db, obj)
     db.delete(obj)
     audit(db, user, "delete", key, item_id, label)
     db.commit()

@@ -63,7 +63,10 @@ OR, ROUNDDOWN, LEFT, INDEX, MAX, SUMPRODUCT, MID, SQRT, ABS, HLOOKUP, LEN.
 | Kablo teklifi (ürün seçici, senaryo, vade, ambalaj/nakliye %) | Hazır |
 | Eskalasyon: etki analizi, fiyat listesi yayınlama, açık tekliflerin yeniden fiyatlanması, Excel bülten | Hazır |
 | Satış / satın alma siparişi → sevk / mal kabul → fatura → tahsilat / ödeme | Hazır (temel akış) |
-| Stok seviyeleri ve hareketleri, kasa/banka, cari bakiye ve ekstre | Hazır (temel akış) |
+| Stok seviyeleri ve hareketleri | Hazır (temel akış) |
+| Faturalar (satış/alış): satır bazlı KDV ve iskonto, vade, stok etkisi, girişte ödeme, iptal | Hazır |
+| Cari hesaplar: bakiye, vadesi geçmiş, dönem ekstresi (devirli), açılış bakiyesi, cari fiş | Hazır |
+| Kasa ve bankalar: banka/şube/hesap no/IBAN, hesap ekstresi, banka dökümünden toplu giriş, fatura eşleme, virman (dövizli) | Hazır |
 | PDF tasarımcısı (sürükle-bırak, yer tutucular, çoklu şablon) | Hazır |
 | Uygulama içi asistan | İkinci aşama |
 

@@ -259,3 +259,50 @@ table.tbl { width: 100%; border-collapse: collapse; font-size: 0.92rem; }
 .canvas-wrap { padding: 20px; }
 td .row > .input, td .row > select.input { min-width: 0; max-width: none; width: 100%; flex: 1; }
 .lines th { overflow: hidden; text-overflow: ellipsis; padding-left: 8px; padding-right: 8px; }
+
+/* ---- aranabilir secim ---- */
+.ss { position: relative; min-width: 0; }
+.ss .input { padding-right: 32px; text-overflow: ellipsis; }
+.ss .input.sm, .ss.sm .input { height: 38px; }
+.ss-btn { position: absolute; right: 8px; top: 50%; transform: translateY(-50%); border: none; background: none; color: var(--muted);
+  display: grid; place-items: center; padding: 2px; cursor: pointer; border-radius: 6px; }
+button.ss-btn:hover { background: var(--surface-2); color: var(--text); }
+.ss-menu { position: fixed; z-index: 200; background: #fff; border: 1px solid var(--border-strong); border-radius: 12px;
+  box-shadow: 0 14px 34px rgba(15, 23, 42, 0.18); max-height: 300px; overflow-y: auto; padding: 6px; }
+.ss-item { padding: 9px 11px; border-radius: 8px; cursor: pointer; font-size: 0.93rem; }
+.ss-item.hi { background: var(--primary-50); }
+.ss-item.cur { font-weight: 600; }
+.ss-sub { color: var(--muted); font-size: 0.8rem; margin-top: 2px; }
+.ss-empty { padding: 12px; color: var(--muted); font-size: 0.9rem; }
+.ss-create { display: flex; align-items: center; gap: 8px; color: var(--primary); font-weight: 600; border-top: 1px solid var(--border);
+  border-radius: 0 0 8px 8px; margin-top: 4px; }
+
+/* ---- fatura ---- */
+.inv-lines td { padding: 7px 6px; vertical-align: middle; }
+.inv-lines td:first-child { padding-left: 14px; }
+.inv-lines .input { height: 38px; font-size: 0.92rem; }
+.inv-lines tfoot td { border-top: 1px solid var(--border); }
+.quick-due { display: flex; gap: 6px; margin-top: 6px; flex-wrap: wrap; }
+.quick-due button { border: 1px solid var(--border); background: var(--surface); border-radius: 999px; padding: 3px 10px;
+  font-size: 0.8rem; cursor: pointer; color: var(--muted); }
+.quick-due button:hover { border-color: var(--primary); color: var(--primary); }
+.pay-box { border: 1px dashed var(--border-strong); border-radius: var(--radius); padding: 18px 20px; }
+.kbd { font-size: 0.75rem; border: 1px solid var(--border-strong); border-bottom-width: 2px; border-radius: 5px; padding: 0 5px; color: var(--muted); }
+.cur-lines > div + div { margin-top: 4px; }
+.sticky-foot { position: sticky; bottom: 0; z-index: 5; background: rgba(244, 246, 250, 0.92); backdrop-filter: blur(6px);
+  padding: 14px 0; margin-top: 22px; display: flex; justify-content: flex-end; gap: 10px; border-top: 1px solid var(--border); }
+
+@media print {
+  .sidebar, .topbar, .page-actions, .no-print, .tabs { display: none !important; }
+  .content { padding: 0 !important; max-width: none; }
+  .card { box-shadow: none; border-color: #ccc; }
+  body { background: #fff; }
+}
+a.link { color: var(--primary); cursor: pointer; font-weight: 600; } a.link:hover { text-decoration: underline; }
+.acc-tile { border: 1px solid var(--border); border-radius: var(--radius); padding: 18px 20px; cursor: pointer; display: flex; flex-direction: column;
+  gap: 8px; transition: border-color .12s, box-shadow .12s; background: var(--surface); }
+.acc-tile:hover { border-color: #9fbbe0; box-shadow: 0 4px 16px rgba(30, 79, 138, 0.1); }
+.acc-bal { font-size: 1.45rem; font-weight: 700; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
+.acc-iban { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.inv-lines input[type=date] { padding: 0 6px 0 8px; font-size: 0.86rem; }
+.bank-grid td { padding-left: 4px; padding-right: 4px; }

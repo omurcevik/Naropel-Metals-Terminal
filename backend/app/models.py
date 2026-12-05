@@ -295,15 +295,21 @@ class Account(Base, TimeStamped):
     kind: Mapped[str] = mapped_column(String(10), default="bank")   # cash, bank
     currency: Mapped[str] = mapped_column(String(8), default="EUR")
     bank_name: Mapped[str] = mapped_column(String(120), default="")
+    branch: Mapped[str] = mapped_column(String(120), default="")
+    account_no: Mapped[str] = mapped_column(String(60), default="")
     iban: Mapped[str] = mapped_column(String(60), default="")
     swift: Mapped[str] = mapped_column(String(20), default="")
     opening_balance: Mapped[float] = mapped_column(Float, default=0)
+    opening_date: Mapped[dt.date | None] = mapped_column(Date)
+    show_on_documents: Mapped[bool] = mapped_column(Boolean, default=False)   # PDF'te {bank.*} olarak basilir
+    notes: Mapped[str] = mapped_column(Text, default="")
     active: Mapped[bool] = mapped_column(Boolean, default=True)
     extra: Mapped[dict] = mapped_column(JSON, default=dict)
 
 
 class Transaction(Base):
-    """Kasa/banka hareketi. kind: collection (tahsilat), payment (odeme), income, expense."""
+    """Kasa/banka hareketi. kind: collection (tahsilat), payment (odeme), income, expense,
+    transfer_in / transfer_out (hesaplar arasi virman; ayni transfer_group ile eslesir)."""
     __tablename__ = "transactions"
     id: Mapped[int] = mapped_column(primary_key=True)
     date: Mapped[dt.date] = mapped_column(Date, default=dt.date.today)
@@ -312,8 +318,55 @@ class Transaction(Base):
     kind: Mapped[str] = mapped_column(String(20))
     amount: Mapped[float] = mapped_column(Float)
     description: Mapped[str] = mapped_column(Text, default="")
+    invoice_id: Mapped[int | None] = mapped_column(ForeignKey("invoices.id", ondelete="SET NULL"), index=True)
+    category: Mapped[str] = mapped_column(String(80), default="")          # gelir/gider turu (banka masrafi, kira ...)
+    ref_no: Mapped[str] = mapped_column(String(80), default="")            # dekont / belge no
+    transfer_group: Mapped[str] = mapped_column(String(40), default="", index=True)
     username: Mapped[str] = mapped_column(String(80), default="")
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=now)
+
+
+class Invoice(Base, TimeStamped):
+    """Satis (kind=sales, kesilen) ve alis (kind=purchase, gelen) faturalari. Cari hesaba islenir."""
+    __tablename__ = "invoices"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    kind: Mapped[str] = mapped_column(String(10), index=True)
+    number: Mapped[str] = mapped_column(String(60), index=True)
+    date: Mapped[dt.date] = mapped_column(Date, index=True)
+    due_date: Mapped[dt.date | None] = mapped_column(Date)
+    contact_id: Mapped[int] = mapped_column(ForeignKey("contacts.id", ondelete="RESTRICT"), index=True)
+    order_id: Mapped[int | None] = mapped_column(ForeignKey("orders.id", ondelete="SET NULL"))
+    warehouse_id: Mapped[int | None] = mapped_column(ForeignKey("warehouses.id", ondelete="SET NULL"))
+    currency: Mapped[str] = mapped_column(String(8), default="EUR")
+    fx_rate: Mapped[float | None] = mapped_column(Float)        # 1 doviz = ? TL (fatura tarihindeki kur, istege bagli)
+    payment_term: Mapped[str] = mapped_column(String(200), default="")
+    stock_effect: Mapped[bool] = mapped_column(Boolean, default=False)
+    cancelled: Mapped[bool] = mapped_column(Boolean, default=False)
+    subtotal: Mapped[float] = mapped_column(Float, default=0)
+    discount_total: Mapped[float] = mapped_column(Float, default=0)
+    vat_total: Mapped[float] = mapped_column(Float, default=0)
+    grand_total: Mapped[float] = mapped_column(Float, default=0)
+    notes: Mapped[str] = mapped_column(Text, default="")
+    extra: Mapped[dict] = mapped_column(JSON, default=dict)
+    username: Mapped[str] = mapped_column(String(80), default="")
+    lines: Mapped[list[InvoiceLine]] = relationship(cascade="all, delete-orphan", order_by="InvoiceLine.sort")
+    contact: Mapped[Contact] = relationship()
+
+
+class InvoiceLine(Base):
+    __tablename__ = "invoice_lines"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    invoice_id: Mapped[int] = mapped_column(ForeignKey("invoices.id", ondelete="CASCADE"), index=True)
+    sort: Mapped[int] = mapped_column(Integer, default=0)
+    product_id: Mapped[int | None] = mapped_column(ForeignKey("products.id", ondelete="SET NULL"))
+    description: Mapped[str] = mapped_column(Text, default="")
+    quantity: Mapped[float] = mapped_column(Float, default=0)
+    unit: Mapped[str] = mapped_column(String(10), default="KG")
+    unit_price: Mapped[float] = mapped_column(Float, default=0)    # birim basina, iskontosuz
+    discount_percent: Mapped[float] = mapped_column(Float, default=0)
+    vat_rate: Mapped[float] = mapped_column(Float, default=0)
+    net_total: Mapped[float] = mapped_column(Float, default=0)     # iskonto sonrasi, KDV haric
+    vat_amount: Mapped[float] = mapped_column(Float, default=0)
 
 
 class LedgerEntry(Base):
@@ -325,9 +378,11 @@ class LedgerEntry(Base):
     currency: Mapped[str] = mapped_column(String(8))
     debit: Mapped[float] = mapped_column(Float, default=0)
     credit: Mapped[float] = mapped_column(Float, default=0)
-    ref_type: Mapped[str] = mapped_column(String(20), default="")
+    ref_type: Mapped[str] = mapped_column(String(20), default="")   # invoice, tx, order, manual, opening
     ref_id: Mapped[int | None] = mapped_column(Integer)
+    due_date: Mapped[dt.date | None] = mapped_column(Date)
     description: Mapped[str] = mapped_column(Text, default="")
+    username: Mapped[str] = mapped_column(String(80), default="")
     created_at: Mapped[dt.datetime] = mapped_column(DateTime, default=now)
 
 

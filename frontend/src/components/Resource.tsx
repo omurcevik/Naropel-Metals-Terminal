@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { Pencil, Plus, Trash2 } from "lucide-react";
 import { api } from "../api";
-import { num } from "../format";
+import { date, num } from "../format";
 import { useSession } from "../session";
 import {
   Badge, Card, Combo, Drawer, Empty, Field, Loading, NumInput, SearchBox, Select, confirmBox, useDebounced, useLoad, useRun,
@@ -67,6 +67,8 @@ export function FieldInput({ f, value, onChange }: { f: FieldDef; value: any; on
     case "select":
       return <Select value={value ?? ""} onChange={onChange}
         options={(f.options || []).map((o) => (Array.isArray(o) ? { value: o[0], label: o[1] } : { value: o, label: o }))} />;
+    case "date":
+      return <input type="date" className="input" value={value ?? ""} onChange={(e) => onChange(e.target.value || null)} />;
     case "lookup":
       return <LookupInput listKey={f.list_key || ""} value={value ?? ""} onChange={onChange} />;
     case "ref":
@@ -98,6 +100,7 @@ export function displayValue(f: FieldDef, v: any, refLabels?: Record<string, str
   if (v === null || v === undefined || v === "") return <span className="muted">–</span>;
   if (f.type === "bool") return v ? <Badge color="green">Evet</Badge> : <Badge>Hayır</Badge>;
   if (f.type === "number") return num(v, 4, 0);
+  if (f.type === "date") return date(v);
   if (f.type === "select") {
     const o = (f.options || []).find((o) => (Array.isArray(o) ? o[0] : o) === v);
     return Array.isArray(o) ? o[1] : String(v);

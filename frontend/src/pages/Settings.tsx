@@ -1,3 +1,4 @@
+import { Link } from "react-router-dom";
 import { useEffect, useRef, useState } from "react";
 import { ArrowDown, ArrowUp, Eye, EyeOff, ImagePlus, Plus, RefreshCw, Save, Trash2 } from "lucide-react";
 import { api } from "../api";
@@ -129,7 +130,7 @@ function Lists() {
   );
 }
 
-const TYPES = [["text", "Metin"], ["textarea", "Uzun metin"], ["number", "Sayı"], ["bool", "Evet/Hayır"], ["lookup", "Listeden seçim"], ["select", "Sabit seçenek"]];
+const TYPES = [["text", "Metin"], ["textarea", "Uzun metin"], ["number", "Sayı"], ["bool", "Evet/Hayır"], ["lookup", "Listeden seçim"], ["select", "Sabit seçenek"], ["date", "Tarih"]];
 
 function Forms() {
   const run = useRun();
@@ -217,27 +218,14 @@ function Numbers() {
 }
 
 function Banks() {
-  const [b, setB, save] = useSetting("bank_accounts");
-  const items: any[] = b.items || [];
-  const set = (i: number, p: any) => setB({ items: items.map((x, j) => (j === i ? { ...x, ...p } : x)) });
   return (
-    <Card title="Banka hesapları" sub="PDF'te teklif para birimine uyan hesap {bank.*} alanlarıyla basılır." pad={false}
-      actions={<><button className="btn" onClick={() => setB({ items: [...items, { currency: "EUR", bank_name: "", iban: "", swift: "" }] })}><Plus /> Hesap</button>
-        <button className="btn primary" onClick={() => save()}><Save /> Kaydet</button></>}>
-      <table className="tbl">
-        <thead><tr><th>Para birimi</th><th>Banka</th><th>IBAN</th><th>SWIFT</th><th /></tr></thead>
-        <tbody>
-          {items.map((x, i) => (
-            <tr key={i}>
-              <td style={{ width: 130 }}><Select allowEmpty={false} className="sm" value={x.currency} options={CURRENCIES} onChange={(v) => set(i, { currency: v })} /></td>
-              <td><input className="input sm" value={x.bank_name} onChange={(e) => set(i, { bank_name: e.target.value })} /></td>
-              <td><input className="input sm" value={x.iban} onChange={(e) => set(i, { iban: e.target.value })} /></td>
-              <td><input className="input sm" value={x.swift} onChange={(e) => set(i, { swift: e.target.value })} /></td>
-              <td><button className="btn ghost icon sm" onClick={() => setB({ items: items.filter((_, j) => j !== i) })}><Trash2 size={15} /></button></td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
+    <Card title="Banka hesapları">
+      <div className="stack" style={{ gap: 14, maxWidth: 640 }}>
+        <p style={{ margin: 0, lineHeight: 1.6 }}>Banka hesapları artık <b>Muhasebe &gt; Kasa ve Bankalar</b> ekranında tek yerden yönetiliyor:
+          banka, şube, hesap no, IBAN, SWIFT, açılış bakiyesi ve hareketler. Bir hesapta <b>"PDF belgelerde göster"</b> işaretliyse,
+          aynı para birimindeki teklif ve siparişlerde {"{bank.*}"} alanlarıyla basılır.</p>
+        <div><Link className="btn primary" to="/finans">Kasa ve Bankalar'a git</Link></div>
+      </div>
     </Card>
   );
 }

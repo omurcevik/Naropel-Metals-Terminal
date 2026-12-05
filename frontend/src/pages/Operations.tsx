@@ -87,7 +87,8 @@ export function OrderEditor() {
   const act = async (path: string, msg: string, question: string) => {
     if (!(await confirmBox(question))) return;
     const r = await run(() => api.post(`/orders/${o.id}/${path}`, { warehouse_id: o.warehouse_id }), msg);
-    if (r) setO(r);
+    if (r?.invoice_id) nav(`/fatura/${r.invoice_id}`);
+    else if (r) setO(r);
   };
 
   return (
@@ -103,7 +104,7 @@ export function OrderEditor() {
               {o.kind === "sales" ? <><Truck /> Sevk et</> : <><ArrowDownToLine /> Teslim al</>}</button>
           )}
           {o.id && ["open", "delivered", "received"].includes(o.status) && can(perm, true) && (
-            <button className="btn" onClick={() => act("invoice", "Faturalandı", "Sipariş faturalandırılsın mı? Cari hesaba işlenir.")}><Receipt /> Faturalandır</button>
+            <button className="btn" onClick={() => act("invoice", "Fatura oluşturuldu", "Siparişten fatura oluşturulsun mu? Cari hesaba işlenir; numarayı ve tarihi fatura ekranında düzeltebilirsiniz.")}><Receipt /> Faturalandır</button>
           )}
           {o.id && o.status === "open" && can(perm, true) && <button className="btn danger" onClick={() => act("cancel", "İptal edildi", "Sipariş iptal edilsin mi?")}><XCircle /> İptal</button>}
           {editable && <button className="btn primary" onClick={save}><Save /> Kaydet</button>}
@@ -217,101 +218,5 @@ export function Stock() {
         </Modal>
       )}
     </>
-  );
-}
-
-// ---- Finans ------------------------------------------------------------------------------------
-export function Finance() {
-  const { can } = useSession();
-  const run = useRun();
-  const [tab, setTab] = useState<"overview" | "tx" | "contacts" | "accounts">("overview");
-  const balances = useLoad<any[]>(() => api.get("/finance/accounts/balances"), [tab]);
-  const cb = useLoad<any[]>(() => api.get("/finance/contact-balances"), [tab]);
-  const tx = useLoad<any[]>(() => (tab === "tx" ? api.get("/finance/transactions") : Promise.resolve([])), [tab]);
-  const [ledger, setLedger] = useState<any>(null);
-  const [form, setForm] = useState<any>(null);
-  const [contacts, setContacts] = useState<Option[]>([]);
-  const openForm = async (kind: string) => { setContacts(await refOptions("contacts")); setForm({ kind, account_id: "", contact_id: "", amount: null, description: "", date: today() }); };
-  const save = async () => {
-    if (await run(() => api.post("/finance/transactions", { ...form, account_id: Number(form.account_id), contact_id: form.contact_id ? Number(form.contact_id) : null }), "İşlem kaydedildi")) {
-      setForm(null); balances.reload(); cb.reload(); tx.reload();
-    }
-  };
-  const openLedger = async (row: any) => setLedger({ ...row, rows: await api.get(`/finance/ledger/${row.contact_id}`) });
-  const KIND: Record<string, string> = { collection: "Tahsilat", payment: "Ödeme", income: "Gelir", expense: "Gider" };
-  return (
-    <>
-      <PageHead title="Finans" sub="Kasa/banka hareketleri, tahsilat ve ödemeler, cari bakiyeler."
-        actions={can("finance", true) && <>
-          <button className="btn" onClick={() => openForm("collection")}><Plus /> Tahsilat</button>
-          <button className="btn" onClick={() => openForm("payment")}><Plus /> Ödeme</button>
-          <button className="btn" onClick={() => openForm("expense")}><Plus /> Gider</button>
-        </>} />
-      <Tabs value={tab} onChange={setTab} items={[["overview", "Özet"], ["tx", "Kasa / banka hareketleri"], ["contacts", "Cari bakiyeler"], ["accounts", "Hesap tanımları"]]} />
-      {tab === "overview" && (
-        <div className="stack">
-          <div className="grid g4">
-            {balances.data?.map((a) => (
-              <div key={a.id} className="card stat"><div className="stat-label">{a.kind === "cash" ? "Kasa" : "Banka"} · {a.name}</div>
-                <div className="stat-value">{money(a.balance, a.currency)}</div></div>
-            ))}
-          </div>
-          <CBTable rows={cb.data} onOpen={openLedger} />
-        </div>
-      )}
-      {tab === "contacts" && <CBTable rows={cb.data} onOpen={openLedger} />}
-      {tab === "tx" && (
-        <Card pad={false}>
-          {!tx.data?.length ? <Empty /> : (
-            <table className="tbl"><thead><tr><th>Tarih</th><th>Hesap</th><th>Tür</th><th>Cari</th><th>Açıklama</th><th className="num">Tutar</th></tr></thead>
-              <tbody>{tx.data.map((t) => (
-                <tr key={t.id}><td>{date(t.date)}</td><td>{t.account}</td><td><Badge color={["collection", "income"].includes(t.kind) ? "green" : "red"}>{t.kind_label}</Badge></td>
-                  <td>{t.contact || "–"}</td><td className="muted">{t.description}</td>
-                  <td className="num" style={{ fontWeight: 600 }}>{["collection", "income"].includes(t.kind) ? "+" : "−"}{money(t.amount, t.currency)}</td></tr>
-              ))}</tbody></table>
-          )}
-        </Card>
-      )}
-      {tab === "accounts" && <ResourceList resource="accounts" />}
-      {form && (
-        <Modal title={KIND[form.kind]} onClose={() => setForm(null)} footer={<><button className="btn" onClick={() => setForm(null)}>Vazgeç</button><button className="btn primary" onClick={save}>Kaydet</button></>}>
-          <div className="form-grid">
-            <Field label="Tür" className="span2"><Seg value={form.kind} onChange={(v) => setForm({ ...form, kind: v })} items={Object.entries(KIND) as [string, string][]} /></Field>
-            <Field label="Kasa / banka" required><Select value={form.account_id} onChange={(v) => setForm({ ...form, account_id: v })}
-              options={(balances.data || []).map((a) => ({ value: String(a.id), label: `${a.name} (${a.currency})` }))} /></Field>
-            <Field label="Tarih"><input type="date" className="input" value={form.date} onChange={(e) => setForm({ ...form, date: e.target.value })} /></Field>
-            <Field label="Cari" required={["collection", "payment"].includes(form.kind)} className="span2"><Select value={form.contact_id} options={contacts} onChange={(v) => setForm({ ...form, contact_id: v })} /></Field>
-            <Field label="Tutar" required><NumInput value={form.amount} onChange={(v) => setForm({ ...form, amount: v })} /></Field>
-            <Field label="Açıklama"><input className="input" value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></Field>
-          </div>
-        </Modal>
-      )}
-      {ledger && (
-        <Modal wide title={`Cari ekstre · ${ledger.company}`} onClose={() => setLedger(null)}>
-          {!ledger.rows.length ? <Empty /> : (
-            <table className="tbl compact"><thead><tr><th>Tarih</th><th>Açıklama</th><th className="num">Borç</th><th className="num">Alacak</th><th className="num">Bakiye</th></tr></thead>
-              <tbody>{ledger.rows.map((r: any, i: number) => (
-                <tr key={i}><td>{date(r.date)}</td><td>{r.description}</td><td className="num">{r.debit ? money(r.debit, r.currency) : ""}</td>
-                  <td className="num">{r.credit ? money(r.credit, r.currency) : ""}</td><td className="num" style={{ fontWeight: 600 }}>{money(r.balance, r.currency)}</td></tr>
-              ))}</tbody></table>
-          )}
-        </Modal>
-      )}
-    </>
-  );
-}
-
-function CBTable({ rows, onOpen }: { rows?: any[]; onOpen: (r: any) => void }) {
-  return (
-    <Card title="Cari bakiyeler" sub="Pozitif: cari bize borçlu · Negatif: biz cariye borçluyuz" pad={false}>
-      {!rows?.length ? <Empty text="Açık bakiye yok" /> : (
-        <table className="tbl"><thead><tr><th>Cari</th><th className="num">Bakiye</th></tr></thead>
-          <tbody>{rows.map((r) => (
-            <tr key={`${r.contact_id}-${r.currency}`} className="click" onClick={() => onOpen(r)}>
-              <td style={{ fontWeight: 600 }}>{r.company}</td>
-              <td className={`num ${r.balance < 0 ? "up" : ""}`} style={{ fontWeight: 600 }}>{money(r.balance, r.currency)}</td></tr>
-          ))}</tbody></table>
-      )}
-    </Card>
   );
 }

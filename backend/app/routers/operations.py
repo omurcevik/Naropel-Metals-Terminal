@@ -9,8 +9,8 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import (Account, Contact, LedgerEntry, Order, OrderLine, Product, Quote, RecipeItem, StockMovement,
-                      Transaction, User, Warehouse)
+from ..models import (Account, Contact, Invoice, InvoiceLine, LedgerEntry, Order, OrderLine, Product, Quote, RecipeItem,
+                      StockMovement, Transaction, User, Warehouse)
 from ..security import audit, current_user, level, require
 from .core import get_setting, next_number
 from .quotes import convert, current_rates, recipe_cost_per_kg
@@ -205,24 +205,40 @@ def fulfil(oid: int, data: dict | None = None, db: Session = Depends(get_db), us
 
 
 @router.post("/orders/{oid}/invoice")
-def invoice(oid: int, db: Session = Depends(get_db), user: User = Depends(current_user)):
-    """Faturalandir: cari hesaba borc (satis) / alacak (satin alma) kaydi."""
+def invoice(oid: int, data: dict | None = None, db: Session = Depends(get_db), user: User = Depends(current_user)):
+    """Faturalandir: siparisten fatura kaydi olusturur, cari hesaba borc (satis) / alacak (satin alma) islenir."""
+    from .invoices import compute, post_invoice
+
     o = db.get(Order, oid)
     if not o:
         raise HTTPException(404, "Sipariş bulunamadı")
     _order_perm(user, o.kind, True)
     if o.status not in ("open", "delivered", "received"):
         raise HTTPException(422, "Bu sipariş faturalandırılamaz")
-    if o.kind == "sales":
-        db.add(LedgerEntry(contact_id=o.contact_id, currency=o.currency, debit=o.grand_total, ref_type="order",
-                           ref_id=o.id, description=f"{o.number} satış faturası"))
-    else:
-        db.add(LedgerEntry(contact_id=o.contact_id, currency=o.currency, credit=o.grand_total, ref_type="order",
-                           ref_id=o.id, description=f"{o.number} alış faturası"))
+    data = data or {}
+    number = (data.get("number") or "").strip()
+    if not number:
+        if o.kind == "purchase":
+            number = o.number  # tedarikci fatura no sonradan fatura ekranindan duzeltilebilir
+        else:
+            number = next_number(db, "invoice")
+    vat_rate = o.vat_rate if o.vat_mode == "domestic" else 0
+    inv = Invoice(kind=o.kind, number=number, date=dt.date.fromisoformat(data.get("date") or dt.date.today().isoformat()),
+                  contact_id=o.contact_id, order_id=o.id, currency=o.currency, warehouse_id=o.warehouse_id,
+                  stock_effect=False, username=user.display_username, notes=o.notes)
+    db.add(inv)
+    db.flush()
+    for i, ln in enumerate(o.lines):
+        inv.lines.append(InvoiceLine(sort=i, product_id=ln.product_id, description=ln.description, quantity=ln.quantity,
+                                     unit=ln.unit, unit_price=ln.unit_price / (ln.price_basis or 1), vat_rate=vat_rate))
+    db.flush()
+    compute(inv)
+    post_invoice(db, inv, user.display_username)
     o.status = "invoiced"
-    audit(db, user, "statusChange", "order", o.id, f"{o.number}: Faturalandı")
+    o.extra = {**(o.extra or {}), "invoice_id": inv.id}
+    audit(db, user, "statusChange", "order", o.id, f"{o.number}: Faturalandı ({inv.number})")
     db.commit()
-    return order_dict(o)
+    return {**order_dict(o), "invoice_id": inv.id}
 
 
 @router.post("/orders/{oid}/cancel")
@@ -300,7 +316,13 @@ def add_movement(data: dict, db: Session = Depends(get_db), user: User = Depends
 
 
 # ---- Finans -------------------------------------------------------------------------------------------
-TX_KINDS = {"collection": "Tahsilat", "payment": "Ödeme", "income": "Gelir", "expense": "Gider"}
+TX_KINDS = {"collection": "Tahsilat", "payment": "Ödeme", "income": "Gelir", "expense": "Gider",
+            "transfer_in": "Virman (giriş)", "transfer_out": "Virman (çıkış)"}
+TX_IN = ("collection", "income", "transfer_in")
+
+
+def tx_sign(kind: str) -> int:
+    return 1 if kind in TX_IN else -1
 
 
 @router.get("/finance/transactions")
@@ -310,47 +332,107 @@ def transactions(account_id: int | None = None, db: Session = Depends(get_db), u
         stmt = stmt.where(Transaction.account_id == account_id)
     accs = {a.id: a for a in db.scalars(select(Account))}
     cons = {c.id: c.company for c in db.scalars(select(Contact))}
+    invs = {i.id: i.number for i in db.scalars(select(Invoice))}
     return [{"id": t.id, "date": t.date.isoformat(), "account": accs[t.account_id].name if t.account_id in accs else "",
+             "invoice_id": t.invoice_id, "invoice": invs.get(t.invoice_id, ""), "category": t.category, "ref_no": t.ref_no,
+             "transfer_group": t.transfer_group,
              "currency": accs[t.account_id].currency if t.account_id in accs else "", "contact": cons.get(t.contact_id, ""),
              "kind": t.kind, "kind_label": TX_KINDS.get(t.kind, t.kind), "amount": t.amount, "description": t.description,
              "username": t.username} for t in db.scalars(stmt)]
 
 
-@router.post("/finance/transactions")
-def add_transaction(data: dict, db: Session = Depends(get_db), user: User = Depends(require("finance", True))):
-    kind = data.get("kind")
-    if kind not in TX_KINDS:
-        raise HTTPException(422, "İşlem türü seçin")
-    acc = db.get(Account, data.get("account_id") or 0)
-    if not acc:
-        raise HTTPException(422, "Kasa/banka hesabı seçin")
-    amount = abs(float(data.get("amount") or 0))
-    if amount <= 0:
-        raise HTTPException(422, "Tutar girin")
-    if kind in ("collection", "payment") and not data.get("contact_id"):
-        raise HTTPException(422, "Tahsilat ve ödemede cari seçilmeli")
-    date = dt.date.fromisoformat(data.get("date") or dt.date.today().isoformat())
-    t = Transaction(date=date, account_id=acc.id, contact_id=data.get("contact_id") or None, kind=kind, amount=amount,
-                    description=data.get("description", ""), username=user.display_username)
+def record_transaction(db: Session, user: User, kind: str, acc: Account, contact_id: int | None, amount: float,
+                       date: dt.date, description: str = "", invoice_id: int | None = None, category: str = "",
+                       ref_no: str = "", transfer_group: str = "") -> Transaction:
+    """Kasa/banka hareketi + (tahsilat/odemede) cari kaydi."""
+    t = Transaction(date=date, account_id=acc.id, contact_id=contact_id, kind=kind, amount=amount, invoice_id=invoice_id,
+                    description=description, category=category or "", ref_no=ref_no or "", transfer_group=transfer_group,
+                    username=user.display_username)
     db.add(t)
     db.flush()
-    if kind == "collection":
-        db.add(LedgerEntry(date=date, contact_id=t.contact_id, currency=acc.currency, credit=amount, ref_type="tx", ref_id=t.id,
-                           description=t.description or "Tahsilat"))
-    elif kind == "payment":
-        db.add(LedgerEntry(date=date, contact_id=t.contact_id, currency=acc.currency, debit=amount, ref_type="tx", ref_id=t.id,
-                           description=t.description or "Ödeme"))
-    audit(db, user, "create", "transaction", t.id, f"{TX_KINDS[kind]} {amount} {acc.currency}")
+    if kind in ("collection", "payment"):
+        db.add(LedgerEntry(date=date, contact_id=contact_id, currency=acc.currency, ref_type="tx", ref_id=t.id,
+                           credit=amount if kind == "collection" else 0, debit=amount if kind == "payment" else 0,
+                           description=description or TX_KINDS[kind], username=user.display_username))
+    return t
+
+
+def validate_tx(db: Session, data: dict, acc: Account | None = None) -> dict:
+    """Tek bir kasa/banka hareketini dogrular; kayda hazir alanlari dondurur."""
+    kind = data.get("kind")
+    if kind not in ("collection", "payment", "income", "expense"):
+        raise HTTPException(422, "İşlem türü seçin")
+    acc = acc or db.get(Account, data.get("account_id") or 0)
+    if not acc:
+        raise HTTPException(422, "Kasa/banka hesabı seçin")
+    try:
+        amount = abs(float(str(data.get("amount") or 0).replace(",", ".")))
+    except ValueError:
+        raise HTTPException(422, f"Geçersiz tutar: {data.get('amount')}")
+    if amount <= 0:
+        raise HTTPException(422, "Tutar girin")
+    contact_id = int(data["contact_id"]) if data.get("contact_id") else None
+    if kind in ("collection", "payment") and not contact_id:
+        raise HTTPException(422, "Tahsilat ve ödemede cari seçilmeli")
+    invoice_id = int(data["invoice_id"]) if data.get("invoice_id") else None
+    if invoice_id:
+        inv = db.get(Invoice, invoice_id)
+        if not inv or inv.cancelled or inv.contact_id != contact_id:
+            raise HTTPException(422, "Seçilen fatura bu cariye ait değil")
+        if inv.currency != acc.currency:
+            raise HTTPException(422, f"Fatura {inv.currency}, hesap {acc.currency}: para birimleri aynı olmalı")
+        if (kind == "collection") != (inv.kind == "sales"):
+            raise HTTPException(422, "Satış faturası tahsilatla, alış faturası ödemeyle kapatılır")
+    try:
+        date = dt.date.fromisoformat(str(data.get("date") or dt.date.today().isoformat())[:10])
+    except ValueError:
+        raise HTTPException(422, f"Geçersiz tarih: {data.get('date')}")
+    return {"kind": kind, "acc": acc, "contact_id": contact_id, "amount": amount, "date": date, "invoice_id": invoice_id,
+            "description": (data.get("description") or "").strip(), "category": (data.get("category") or "").strip(),
+            "ref_no": (data.get("ref_no") or "").strip()}
+
+
+@router.post("/finance/transactions")
+def add_transaction(data: dict, db: Session = Depends(get_db), user: User = Depends(require("finance", True))):
+    v = validate_tx(db, data)
+    t = record_transaction(db, user, v["kind"], v["acc"], v["contact_id"], v["amount"], v["date"], v["description"],
+                           v["invoice_id"], v["category"], v["ref_no"])
+    audit(db, user, "create", "transaction", t.id, f"{TX_KINDS[v['kind']]} {v['amount']} {v['acc'].currency}")
     db.commit()
     return {"id": t.id}
 
 
+@router.delete("/finance/transactions/{tid}")
+def delete_transaction(tid: int, db: Session = Depends(get_db), user: User = Depends(require("finance", True))):
+    t = db.get(Transaction, tid)
+    if not t:
+        return {"ok": True}
+    group = [t]
+    if t.transfer_group:  # virmanin iki ayagi birlikte silinir
+        group = list(db.scalars(select(Transaction).where(Transaction.transfer_group == t.transfer_group)))
+    for x in group:
+        for e in db.scalars(select(LedgerEntry).where(LedgerEntry.ref_type == "tx", LedgerEntry.ref_id == x.id)):
+            db.delete(e)
+        db.delete(x)
+    audit(db, user, "delete", "transaction", tid, f"{TX_KINDS.get(t.kind, t.kind)} {t.amount} silindi")
+    db.commit()
+    return {"ok": True}
+
+
 def account_balances(db: Session):
     sums = collections.defaultdict(float)
+    counts = collections.Counter()
+    last = {}
     for t in db.scalars(select(Transaction)):
-        sums[t.account_id] += t.amount if t.kind in ("collection", "income") else -t.amount
-    return [{"id": a.id, "name": a.name, "kind": a.kind, "currency": a.currency,
-             "balance": round(a.opening_balance + sums.get(a.id, 0), 2)} for a in db.scalars(select(Account).order_by(Account.name))]
+        sums[t.account_id] += tx_sign(t.kind) * t.amount
+        counts[t.account_id] += 1
+        last[t.account_id] = max(last.get(t.account_id) or t.date, t.date)
+    return [{"id": a.id, "name": a.name, "kind": a.kind, "currency": a.currency, "bank_name": a.bank_name, "branch": a.branch,
+             "account_no": a.account_no, "iban": a.iban, "swift": a.swift, "active": a.active,
+             "show_on_documents": a.show_on_documents, "count": counts.get(a.id, 0),
+             "last_date": last[a.id].isoformat() if a.id in last else None,
+             "balance": round((a.opening_balance or 0) + sums.get(a.id, 0), 2)}
+            for a in db.scalars(select(Account).order_by(Account.kind.desc(), Account.bank_name, Account.name))]
 
 
 @router.get("/finance/accounts/balances")

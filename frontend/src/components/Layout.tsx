@@ -1,13 +1,13 @@
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
-  BarChart3, Boxes, Cable, Calculator, ClipboardList, Coins, FileText, FlaskConical, Gauge, LayoutDashboard, LogOut,
-  Package, Palette, Settings, ShoppingCart, Sheet, TrendingUp, Truck, Users, Wallet,
+  BarChart3, BookOpen, Landmark, Boxes, Receipt, ReceiptText, Cable, Calculator, ClipboardList, Coins, FileText, FlaskConical, Gauge, LayoutDashboard, LogOut,
+  Package, Palette, Settings, ShoppingCart, Sheet, TrendingUp, Truck, Users,
 } from "lucide-react";
 import type { ReactNode } from "react";
 import { useSession } from "../session";
 import { num } from "../format";
 
-type Item = { to: string; label: string; icon: ReactNode; module: string };
+type Item = { to: string; label: string; icon: ReactNode; module: string }; // module: "a|b" -> herhangi birine yetki yeter
 const GROUPS: { title: string; items: Item[] }[] = [
   { title: "Genel", items: [
     { to: "/", label: "Ana Ekran", icon: <LayoutDashboard />, module: "dashboard" },
@@ -25,11 +25,16 @@ const GROUPS: { title: string; items: Item[] }[] = [
     { to: "/kablo/fiyat-listeleri", label: "Fiyat Listeleri", icon: <ClipboardList />, module: "cable" },
     { to: "/kablo/hesap", label: "Hesap Sayfaları", icon: <Sheet />, module: "cable" },
   ] },
+  { title: "Muhasebe", items: [
+    { to: "/faturalar/satis", label: "Satış Faturaları", icon: <Receipt />, module: "finance|sales" },
+    { to: "/faturalar/alis", label: "Alış Faturaları", icon: <ReceiptText />, module: "finance|purchasing" },
+    { to: "/cari-hesaplar", label: "Cari Hesaplar", icon: <BookOpen />, module: "finance" },
+    { to: "/finans", label: "Kasa ve Bankalar", icon: <Landmark />, module: "finance" },
+  ] },
   { title: "Operasyon", items: [
     { to: "/satis", label: "Satış Siparişleri", icon: <Truck />, module: "sales" },
     { to: "/satinalma", label: "Satın Alma", icon: <ShoppingCart />, module: "purchasing" },
     { to: "/stok", label: "Stok", icon: <Boxes />, module: "stock" },
-    { to: "/finans", label: "Finans", icon: <Wallet />, module: "finance" },
   ] },
   { title: "Yönetim", items: [
     { to: "/ayarlar", label: "Ayarlar ve Tanımlar", icon: <Settings />, module: "settings" },
@@ -55,7 +60,7 @@ export default function Layout() {
         </div>
         <nav className="nav">
           {GROUPS.map((g) => {
-            const items = g.items.filter((i) => can(i.module));
+            const items = g.items.filter((i) => i.module.split("|").some((m) => can(m)));
             if (!items.length) return null;
             return (
               <div key={g.title} style={{ display: "contents" }}>

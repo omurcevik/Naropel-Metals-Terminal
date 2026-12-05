@@ -28,7 +28,7 @@ PLACEHOLDERS = {
                  "shipment.vat_note", "shipment.validity_note", "shipment.extra_note", "shipment.net_weight_kg",
                  "shipment.gross_weight_kg"],
     "Toplamlar": ["totals.subtotal", "totals.vat", "totals.grand", "totals.weight"],
-    "Banka": ["bank.bank_name", "bank.iban", "bank.swift", "bank.currency"],
+    "Banka": ["bank.bank_name", "bank.branch", "bank.account_no", "bank.iban", "bank.swift", "bank.currency"],
 }
 TABLE_COLUMNS = [
     {"key": "no", "label": "#"}, {"key": "description", "label": "Açıklama"}, {"key": "quantity", "label": "Miktar"},
@@ -127,6 +127,15 @@ def _images(db: Session, template: dict) -> dict:
     return out
 
 
+def document_banks(db: Session) -> list[dict]:
+    """PDF'te basilacak banka hesaplari: 'PDF belgelerde goster' isaretli aktif hesaplar."""
+    from ..models import Account
+    rows = [{"currency": a.currency, "bank_name": a.bank_name, "iban": a.iban, "swift": a.swift, "branch": a.branch,
+             "account_no": a.account_no, "name": a.name}
+            for a in db.scalars(select(Account).where(Account.show_on_documents, Account.active).order_by(Account.id))]
+    return rows or get_setting(db, "bank_accounts").get("items", [])
+
+
 def _pick_template(db: Session, doc_type: str, template_id: int | None) -> dict:
     t = db.get(PdfTemplate, template_id) if template_id else None
     t = t or db.scalar(select(PdfTemplate).where(PdfTemplate.doc_type == doc_type, PdfTemplate.is_default))
@@ -136,7 +145,7 @@ def _pick_template(db: Session, doc_type: str, template_id: int | None) -> dict:
 def _render(db: Session, template: dict, doc: dict, kind: str) -> bytes:
     page = template.get("page") or {}
     company = get_setting(db, "company")
-    banks = get_setting(db, "bank_accounts").get("items", [])
+    banks = document_banks(db)
     ctx, rows = build_context(doc, company, banks, page.get("number_style", "en"), kind)
     return render(template, ctx, rows, _images(db, template))
 

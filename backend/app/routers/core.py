@@ -229,9 +229,12 @@ def put_setting(db: Session, key: str, value: dict):
     db.add(s)
 
 
+SEQ_DEFAULTS = {"invoice": "FTR-"}
+
+
 def next_number(db: Session, seq: str) -> str:
     seqs = get_setting(db, "sequences")
-    cfg = seqs.get(seq, {"prefix": seq.upper() + "-", "last": 0})
+    cfg = seqs.get(seq, {"prefix": SEQ_DEFAULTS.get(seq, seq.upper() + "-"), "last": 0})
     cfg["last"] = int(cfg.get("last", 0)) + 1
     seqs[seq] = cfg
     put_setting(db, "sequences", dict(seqs))
@@ -239,7 +242,7 @@ def next_number(db: Session, seq: str) -> str:
 
 
 def peek_number(db: Session, seq: str) -> str:
-    cfg = get_setting(db, "sequences").get(seq, {"prefix": seq.upper() + "-", "last": 0})
+    cfg = get_setting(db, "sequences").get(seq, {"prefix": SEQ_DEFAULTS.get(seq, seq.upper() + "-"), "last": 0})
     return f"{cfg.get('prefix', '')}{int(cfg.get('last', 0)) + 1}"
 
 

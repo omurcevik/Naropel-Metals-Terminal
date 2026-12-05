@@ -5,7 +5,17 @@ Naropel için web tabanlı ERP. Tek firma, iki iş kolu:
 - **Kablo:** Excel hesap kitabından (`YD_Mamul_Teklif_Formu`) ürün maliyetleri, kablo teklifleri, eskalasyon (LME Cu/Al, plastik hammadde, kur, vade) ve fiyat listesi / bülten.
 - **Ticaret:** Bakır, Granül (reçeteli) ve Al-Sat teklifleri ile proformalar.
 
-Ortak modüller: cariler, satış ve satın alma siparişleri, stok, finans (kasa/banka, cari bakiye), kullanıcılar/roller, işlem kayıtları, ayarlar ve sürükle-bırak PDF tasarımcısı.
+Ortak modüller: cariler, satış ve satın alma siparişleri, stok, **muhasebe** (satış/alış faturaları, cari hesaplar ve ekstre, kasa ve bankalar), kullanıcılar/roller, işlem kayıtları, ayarlar ve sürükle-bırak PDF tasarımcısı.
+
+## Muhasebe: eski faturaları ve banka hareketlerini girmek
+
+1. **Banka hesapları:** Muhasebe > Kasa ve Bankalar > *Yeni hesap*. Banka, şube, hesap no, IBAN, SWIFT, açılış bakiyesi ve tarihi girilir. Aynı bankaya başka döviz hesabı "Bu bankaya hesap ekle" ile eklenir. *PDF belgelerde göster* işaretli hesaplar teklif/sipariş PDF'lerinde basılır.
+2. **Açılış bakiyeleri (isteğe bağlı):** Sisteme girilmeyecek eski dönemden kalan cari bakiyeler için Cari Hesaplar > cari > *Açılış bakiyesi*.
+3. **Faturalar:** Satış / Alış Faturaları > *Fatura gir*. Cari ve ürün yazarak aranır; listede yoksa pencereden yeni cari / stok kartı eklenir. Fatura girilirken "Tamamı ödendi" seçilirse tahsilat/ödeme de kaydedilir. `Ctrl+Enter` kaydedip yeni faturaya geçer (tarih ve para birimi korunur).
+4. **Banka hareketleri:** Kasa ve Bankalar > hesap > *Hareket gir*. Banka dökümündeki satırlar tablo halinde girilir: cari seçilen giriş tahsilat, çıkış ödeme olur; açık fatura seçilirse fatura kapanır; cari yoksa gelir/gider kategorisiyle kaydedilir. Hatalı bir satır varsa hiçbiri kaydedilmez. Hesaplar arası transfer ve döviz alım/satımı *Virman* ile.
+
+Muhasebe kuralı: satış faturası cariye borç, tahsilat alacak; alış faturası cariye alacak, ödeme borç yazar. Cari bakiye pozitifse cari bize borçludur.
+Hareketi olan cari, hesap, ürün ve depo silinemez (kayıtlar bozulmasın diye); pasif yapılır.
 
 Kapsam ve kararlar için: [`docs/TASARIM.md`](docs/TASARIM.md)
 
@@ -32,6 +42,11 @@ python -m venv .venv
 cd ../frontend
 npm install
 ```
+
+## Veri güvenliği
+
+Depoya (GitHub) yalnızca **kod** girer. Müşteri bilgileri, IBAN'lar, faturalar ve veritabanı `data/` klasöründe ve sunucuda durur; `.gitignore` bunları dışarıda tutar.
+Veritabanı dosyasının (`data/naropel.db`) düzenli yedeğini alın ve yedekleri şifreli saklayın.
 
 ## Ortam değişkenleri
 
