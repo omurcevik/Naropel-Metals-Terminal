@@ -29,7 +29,7 @@ elif command -v ufw >/dev/null; then
   ufw allow OpenSSH >/dev/null; ufw allow 80,443/tcp >/dev/null; ufw --force enable >/dev/null
 fi
 
-docker compose up -d --build
+docker compose --profile https up -d --build
 
 # her gece 03:15 yedek
 CRON="15 3 * * * cd $(pwd) && docker compose exec -T app python /app/deploy/backup.py >> $(pwd)/backups/backup.log 2>&1"

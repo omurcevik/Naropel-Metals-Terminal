@@ -1,4 +1,5 @@
-# Sunucuda: cd deploy && docker compose up -d --build
+# Sunucu (alan adi + HTTPS):      docker compose --profile https up -d --build
+# Bilgisayar (Cloudflare Tunnel): docker compose --profile tunnel up -d --build
 services:
   app:
     build: ..
@@ -7,7 +8,9 @@ services:
     volumes:
       - ./data:/data          # veritabani burada (git'e girmez)
       - ./backups:/backups    # gunluk yedekler
+    ports: ["127.0.0.1:8000:8000"]   # yalnizca bu bilgisayardan: http://localhost:8000
   caddy:                      # HTTPS sertifikasini otomatik alir ve yeniler
+    profiles: [https]
     image: caddy:2
     restart: unless-stopped
     depends_on: [app]
@@ -18,6 +21,14 @@ services:
       - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - caddy_data:/data
       - caddy_config:/config
+  tunnel:                     # Cloudflare Tunnel: port acmadan alan adina baglar
+    profiles: [tunnel]
+    image: cloudflare/cloudflared:latest
+    restart: unless-stopped
+    depends_on: [app]
+    command: tunnel --no-autoupdate run
+    environment:
+      TUNNEL_TOKEN: ${TUNNEL_TOKEN}
 volumes:
   caddy_data:
   caddy_config:
