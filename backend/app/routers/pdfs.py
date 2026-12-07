@@ -7,7 +7,7 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from ..db import get_db
-from ..models import FileAsset, Order, PdfTemplate, Quote, User
+from ..models import FileAsset, Invoice, Order, PdfTemplate, Quote, User
 from ..pdf import SAMPLE_DOC, build_context, default_template, render
 from ..security import audit, current_user, level, require
 from .core import get_setting
@@ -16,7 +16,8 @@ from .quotes import MODULES as QUOTE_MODULES, quote_dict
 
 router = APIRouter(prefix="/api/pdf", tags=["pdf"])
 
-DOC_TYPES = {"quote": "Ticaret Teklifi / Proforma", "cable_quote": "Kablo Teklifi", "order": "Sipariş Onayı"}
+DOC_TYPES = {"quote": "Ticaret Teklifi / Proforma", "cable_quote": "Kablo Teklifi", "order": "Sipariş Onayı",
+             "invoice": "Satış Faturası"}
 
 PLACEHOLDERS = {
     "Belge": ["doc.number", "doc.date", "doc.currency", "doc.payment_term", "doc.notes", "doc.status"],
@@ -194,3 +195,41 @@ def order_pdf(oid: int, template_id: int | None = None, download: bool = False, 
     doc["module"] = "order"
     template = _pick_template(db, "order", template_id)
     return _pdf(_render(db, template, doc, "order"), o.number, download)
+
+
+CONTACT_FIELDS = ("company", "address", "city", "country", "vat_no", "tax_no", "tax_office", "phone", "email", "contact_person")
+KG_PER_UNIT = {"KG": 1, "TON": 1000, "T": 1000}
+
+
+def invoice_doc(inv: Invoice, db: Session) -> dict:
+    """Satis faturasini PDF baglamina cevirir. Sevkiyat bilgileri faturanin bagli oldugu siparisin teklifinden gelir."""
+    shipment = {}
+    order = db.get(Order, inv.order_id) if inv.order_id else None
+    if order and order.quote_id and (q := db.get(Quote, order.quote_id)):
+        shipment = dict(q.shipment or {})
+    shipment.update((inv.extra or {}).get("shipment") or {})
+    weight = sum(ln.quantity * KG_PER_UNIT[(ln.unit or "").upper()] for ln in inv.lines
+                 if (ln.unit or "").upper() in KG_PER_UNIT)
+    return {"number": inv.number, "date": inv.date.isoformat(), "currency": inv.currency, "module": "trade",
+            "payment_term": inv.payment_term, "notes": inv.notes, "shipment": shipment,
+            "customer": {k: getattr(inv.contact, k, "") or "" for k in CONTACT_FIELDS} if inv.contact else {},
+            "subtotal": inv.subtotal, "vat_total": inv.vat_total, "grand_total": inv.grand_total, "weight_kg": weight,
+            "lines": [{"description": ln.description, "quantity": ln.quantity, "unit": ln.unit, "unit_price": ln.unit_price,
+                       "discount_percent": ln.discount_percent, "vat_rate": ln.vat_rate, "line_total": ln.net_total,
+                       "vat_amount": ln.vat_amount,
+                       "weight_kg": ln.quantity * KG_PER_UNIT.get((ln.unit or "").upper(), 0) or None}
+                      for ln in inv.lines]}
+
+
+@router.get("/invoice/{iid}")
+def invoice_pdf(iid: int, template_id: int | None = None, download: bool = False, db: Session = Depends(get_db),
+                user: User = Depends(current_user)):
+    inv = db.get(Invoice, iid)
+    if not inv or inv.kind != "sales":
+        raise HTTPException(404, "Satış faturası bulunamadı")
+    if level(user, "finance") < 1 and level(user, "sales") < 1:
+        raise HTTPException(403, "Bu işlem için yetkiniz yok")
+    template = _pick_template(db, "invoice", template_id)
+    audit(db, user, "print", "invoice", inv.id, f"{inv.number} PDF")
+    db.commit()
+    return _pdf(_render(db, template, invoice_doc(inv, db), "order"), inv.number, download)

@@ -23,6 +23,8 @@ router = APIRouter(prefix="/api", tags=["faturalar"])
 
 KIND_LABEL = {"sales": "Satış faturası", "purchase": "Alış faturası"}
 KIND_PERM = {"sales": "sales", "purchase": "purchasing"}
+# Satis faturasinda PDF icin saklanan sevkiyat bilgileri (inv.extra["shipment"])
+SHIPMENT_KEYS = ("place_of_loading", "delivery_term", "origin", "gross_weight_kg", "vat_note")
 STATUS_LABEL = {"open": "Açık", "partial": "Kısmi ödendi", "paid": "Ödendi", "cancelled": "İptal"}
 
 
@@ -145,7 +147,8 @@ def invoice_dict(inv: Invoice, paid: float = 0.0, lines=True, db: Session | None
          "stock_effect": inv.stock_effect, "cancelled": inv.cancelled, "subtotal": inv.subtotal,
          "discount_total": inv.discount_total, "vat_total": inv.vat_total, "grand_total": inv.grand_total,
          "paid": round(paid, 2), "remaining": remaining, "status": st, "status_label": STATUS_LABEL[st], "overdue": overdue,
-         "notes": inv.notes, "username": inv.username, "created_at": inv.created_at.isoformat() if inv.created_at else None}
+         "notes": inv.notes, "username": inv.username, "created_at": inv.created_at.isoformat() if inv.created_at else None,
+         "shipment": (inv.extra or {}).get("shipment") or {}}
     if lines:
         prods = {}
         if db is not None:
@@ -265,6 +268,9 @@ def save_invoice(data: dict, iid: int | None = None, db: Session = Depends(get_d
     inv.stock_effect = bool(data.get("stock_effect"))
     inv.warehouse_id = data.get("warehouse_id") or None
     inv.notes = data.get("notes") or ""
+    if "shipment" in data:
+        ship = {k: str(v).strip() for k, v in (data.get("shipment") or {}).items() if k in SHIPMENT_KEYS and v not in (None, "")}
+        inv.extra = {**(inv.extra or {}), "shipment": ship}
     if not inv.id:
         inv.username = user.display_username
         inv.order_id = data.get("order_id") or None

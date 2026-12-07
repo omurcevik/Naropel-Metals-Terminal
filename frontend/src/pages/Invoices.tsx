@@ -1,10 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router-dom";
-import { ArrowLeft, Ban, BookOpen, CheckCircle2, FilePlus2, Plus, Printer, Receipt, Save, Trash2, Wallet } from "lucide-react";
-import { api } from "../api";
+import { ArrowLeft, Ban, BookOpen, CheckCircle2, FileDown, FilePlus2, Plus, Printer, Receipt, Save, Trash2, Wallet } from "lucide-react";
+import { api, openFile } from "../api";
 import { date, money, num, today } from "../format";
 import { useSession } from "../session";
-import { refOptions } from "../components/Resource";
+import { LookupInput, refOptions } from "../components/Resource";
 import { SearchSelect, type SSItem } from "../components/SearchSelect";
 import {
   Alert, Badge, Card, Combo, Empty, Field, Loading, Modal, NumInput, PageHead, SearchBox, Seg, Select, confirmBox, useDebounced, useLoad,
@@ -219,7 +219,8 @@ function newInvoice(kind: Kind, keep: Record<string, any> = {}) {
   return { id: undefined as number | undefined, kind, number: "", date: keep.date || today(), due_date: "", contact_id: null as number | null, contact_label: "",
     currency: keep.currency || p.currency || "EUR", fx_rate: null as number | null, payment_term: "", stock_effect: p.stock_effect ?? true,
     warehouse_id: p.warehouse_id || "", notes: "", default_vat: 0, lines: [emptyLine(0), emptyLine(0)] as Line[],
-    status: "new", cancelled: false, payments: [] as any[], remaining: 0, paid: 0, order_id: null as number | null };
+    status: "new", cancelled: false, payments: [] as any[], remaining: 0, paid: 0, order_id: null as number | null,
+    shipment: {} as Record<string, string> };
 }
 
 function calc(lines: Line[]) {
@@ -278,6 +279,7 @@ export function InvoiceEditor() {
 
   const t = useMemo(() => calc(inv.lines), [inv.lines]);
   const set = (p: any) => setInv((x: any) => ({ ...x, ...p }));
+  const setShip = (k: string, v: string) => setInv((x: any) => ({ ...x, shipment: { ...(x.shipment || {}), [k]: v } }));
   const setLine = (i: number, p: Partial<Line>) => setInv((x: any) => ({ ...x, lines: x.lines.map((l: Line, j: number) => (j === i ? { ...l, ...p } : l)) }));
   const addLine = () => setInv((x: any) => ({ ...x, lines: [...x.lines, emptyLine(x.default_vat)] }));
 
@@ -356,6 +358,7 @@ export function InvoiceEditor() {
         sub={isNew ? <>Faturadaki bilgileri girin. <span className="kbd">Ctrl</span>+<span className="kbd">Enter</span> kaydedip yeni faturaya geçer.</> : `${inv.contact} · ${date(inv.date)} · giren: ${inv.username || "–"}`}
         actions={!isNew && <>
           <Link className="btn" to={`/cari-hesaplar/${inv.contact_id}`}><BookOpen /> Cari ekstre</Link>
+          {kind === "sales" && <button className="btn" onClick={() => openFile(`/pdf/invoice/${inv.id}`)}><FileDown /> PDF</button>}
           {writable && inv.remaining > 0 && can("finance", true) && <button className="btn" onClick={() => setTx(true)}><Wallet /> {kind === "sales" ? "Tahsilat ekle" : "Ödeme ekle"}</button>}
           {writable && <button className="btn danger" onClick={cancelInv}><Ban /> İptal et</button>}
           {(writable || inv.cancelled) && can("finance", true) && <button className="btn danger" onClick={delInv}><Trash2 /> Sil</button>}
@@ -402,6 +405,20 @@ export function InvoiceEditor() {
         </Card>
 
         <div className="stack">
+          {kind === "sales" && (
+            <Card title="Sevkiyat" sub="PDF'teki sevkiyat kutusuna ve KDV notuna basılır. Faturanın siparişi bir tekliften geldiyse boş alanlar tekliften alınır.">
+              <fieldset disabled={!writable} style={{ border: 0, padding: 0, margin: 0 }}>
+                <div className="form-grid">
+                  <Field label="Yükleme yeri"><LookupInput listKey="loading_places" value={inv.shipment?.place_of_loading || ""} onChange={(v) => setShip("place_of_loading", v)} /></Field>
+                  <Field label="Teslim şekli"><LookupInput listKey="incoterms" value={inv.shipment?.delivery_term || ""} onChange={(v) => setShip("delivery_term", v)} /></Field>
+                  <Field label="Menşei"><LookupInput listKey="origins" value={inv.shipment?.origin || ""} onChange={(v) => setShip("origin", v)} /></Field>
+                  <Field label="Brüt ağırlık (kg)" hint="Net ağırlık satırlardan hesaplanır">
+                    <input className="input" value={inv.shipment?.gross_weight_kg || ""} onChange={(e) => setShip("gross_weight_kg", e.target.value)} /></Field>
+                  <Field label="KDV notu" className="span2"><LookupInput listKey="vat_notes" value={inv.shipment?.vat_note || ""} onChange={(v) => setShip("vat_note", v)} /></Field>
+                </div>
+              </fieldset>
+            </Card>
+          )}
           <Card title="Stok">
             <label className="check"><input type="checkbox" disabled={!writable} checked={inv.stock_effect} onChange={(e) => set({ stock_effect: e.target.checked })} />
               {kind === "sales" ? "Stoktan düş (satılan miktarlar)" : "Stoğa ekle (alınan miktarlar)"}</label>

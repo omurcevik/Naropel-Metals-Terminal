@@ -58,7 +58,8 @@ def flatten(prefix: str, data: dict, out: dict):
 
 # ---- Varsayilan sablonlar ------------------------------------------------------------------------
 def default_template(doc_type: str = "quote") -> dict:
-    title = {"quote": "PROFORMA INVOICE", "cable_quote": "QUOTATION", "order": "ORDER CONFIRMATION"}[doc_type]
+    title = {"quote": "PROFORMA INVOICE", "cable_quote": "QUOTATION", "order": "ORDER CONFIRMATION",
+             "invoice": "COMMERCIAL INVOICE"}[doc_type]
     qty_label = "Quantity (m)" if doc_type == "cable_quote" else "Quantity"
     price_label = "Unit Price"
     blue = "#1f4e79"
