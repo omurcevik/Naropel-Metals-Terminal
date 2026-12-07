@@ -11,3 +11,6 @@ data/
 *.db
 *.sqlite3
 .env
+# Sunucu verisi ve yedekleri
+deploy/data/
+deploy/backups/

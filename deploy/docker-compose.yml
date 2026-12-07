@@ -1,0 +1,23 @@
+# Sunucuda: cd deploy && docker compose up -d --build
+services:
+  app:
+    build: ..
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - ./data:/data          # veritabani burada (git'e girmez)
+      - ./backups:/backups    # gunluk yedekler
+  caddy:                      # HTTPS sertifikasini otomatik alir ve yeniler
+    image: caddy:2
+    restart: unless-stopped
+    depends_on: [app]
+    ports: ["80:80", "443:443"]
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+volumes:
+  caddy_data:
+  caddy_config:

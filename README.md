@@ -77,6 +77,24 @@ cd ../backend && NAROPEL_SECRET='...' .venv/bin/uvicorn app.main:app --host 0.0.
 # http://sunucu:8000
 ```
 
+## Sunucuya kurulum (alan adıyla, HTTPS)
+
+1. Ubuntu 22.04/24.04 bir sunucu kiralayın (ör. Hetzner CX22, AB'de, aylık ~5 €). Sunucunun IP adresini not edin.
+2. Alan adınızın DNS panelinde **A kaydı** ekleyin: ad `erp` (veya istediğiniz alt alan), değer sunucu IP'si.
+3. Sunucuda bir kez:
+   ```bash
+   git clone <depo-adresi> naropel && cd naropel
+   sudo bash deploy/install.sh     # alan adını ve ilk admin şifresini sorar
+   ```
+   Docker kurulur, HTTPS sertifikası (Caddy) otomatik alınır ve yenilenir, güvenlik duvarı yalnızca 22/80/443'e açılır,
+   her gece 03:15'te veritabanı yedeği `deploy/backups/` altına alınır (son 30 yedek saklanır).
+4. Güncelleme: `git pull && cd deploy && docker compose up -d --build`.
+5. Veriyi sunucuya taşıma: Excel kitabı ekrandan yüklenir; Firebase verisi için
+   `docker compose exec app python /app/tools/erp_import.py firebase /data/firebase_export.json`
+   (dosyayı önce `deploy/data/` içine kopyalayın).
+
+Yedekleri ayrıca sunucu dışında (şifreli) saklayın.
+
 ## Veri aktarımı
 
 ```bash
