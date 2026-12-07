@@ -15,7 +15,19 @@ if [ ! -f .env ]; then
 fi
 mkdir -p data backups
 
-if command -v ufw >/dev/null; then ufw allow OpenSSH >/dev/null; ufw allow 80,443/tcp >/dev/null; ufw --force enable >/dev/null; fi
+# kucuk sunucularda (1 GB RAM) derleme icin takas alani
+if [ "$(awk '/MemTotal/{print $2}' /proc/meminfo)" -lt 3000000 ] && ! swapon --show | grep -q .; then
+  fallocate -l 2G /swapfile && chmod 600 /swapfile && mkswap /swapfile >/dev/null && swapon /swapfile
+  echo '/swapfile none swap sw 0 0' >> /etc/fstab
+fi
+
+# guvenlik duvari: Oracle Cloud Ubuntu imajlari iptables kurallariyla gelir (80/443 kapali)
+if [ -f /etc/iptables/rules.v4 ]; then
+  for p in 443 80; do iptables -C INPUT -p tcp --dport $p -j ACCEPT 2>/dev/null || iptables -I INPUT 5 -p tcp --dport $p -j ACCEPT; done
+  netfilter-persistent save >/dev/null 2>&1 || iptables-save > /etc/iptables/rules.v4
+elif command -v ufw >/dev/null; then
+  ufw allow OpenSSH >/dev/null; ufw allow 80,443/tcp >/dev/null; ufw --force enable >/dev/null
+fi
 
 docker compose up -d --build
 
